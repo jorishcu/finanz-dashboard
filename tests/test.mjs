@@ -147,6 +147,13 @@ test('Haspa mit Punkt als Dezimalzeichen', async () => {
   assert.equal(FD.parseEingabe('12.989'), 12989); assert.equal(FD.parseEingabe('12989.72'), 12989.72); assert.equal(FD.parseEingabe('1.234,56'), 1234.56);
 });
 
+test('E-Roller werden erkannt, ähnliche Namen nicht', () => {
+  const k = (payee, text = '', mcc = '') => FD.guess({ payee, text, mcc });
+  for (const n of ['VOI SCOOTERS', 'Voi Technology AB', 'LIME*RIDE', 'Lime*2 RIDES +18885463345', 'Neutron Holdings Inc', 'DOTT', 'Dott emTransit B.V.', 'RYDE', 'Ryde Technology AS', 'TIER Mobility SE']) assert.equal(k(n, '', '4121'), 'eroller', n);
+  for (const n of ['UBER *TRIP', 'hvv Deutschlandticket', 'Shell Hamburg', 'MILES Mobility']) assert.equal(k(n), 'mobil', n);
+  for (const n of ['Limette GmbH', 'Tierarzt Meyer', 'Voith GmbH', 'Dotterblume']) assert.notEqual(k(n), 'eroller', n);
+});
+
 test('Alle Quellen: Punkt oder Komma ergibt dieselben Beträge und Stückzahlen', async () => {
   const lies = async (x) => (await FD.readFile(enc(x))).tx.map((b) => [b.cents, b.shares, b.price]);
   for (const [name, text] of FD.demoDateien('2026-12-24').dateien) {

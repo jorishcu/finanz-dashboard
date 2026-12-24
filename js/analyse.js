@@ -260,7 +260,7 @@
       if (l.length < 2) continue;
       // Ein Empfänger kann mehrere Verträge haben, deshalb nach ähnlichem Betrag trennen.
       const reihen = [];
-      const spontan = ['lebensmittel', 'essen', 'einkauf', 'freizeit'].includes(l[0].kat); // hier nur exakt gleiche Beträge
+      const spontan = ['lebensmittel', 'essen', 'einkauf', 'freizeit', 'eroller'].includes(l[0].kat); // hier nur exakt gleiche Beträge
       for (const t of l) {
         const r = reihen.find((x) => Math.abs(x[x.length - 1].cents - t.cents) <= (spontan ? 0 : Math.max(100, Math.abs(t.cents) * 0.12)) && t.d - x[x.length - 1].d > 20);
         if (r) r.push(t); else reihen.push([t]);

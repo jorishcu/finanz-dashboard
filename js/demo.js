@@ -74,7 +74,7 @@
       if (mon % 3 === 2) tr(tag(16), 'CASH', 'DISTRIBUTION', 'FUND', W[0].name, W[0].isin, '', '', +zw(9, 17).toFixed(2), '', -(zw(1, 3).toFixed(2)));
       tr(tag(1), 'CASH', 'INTEREST_PAYMENT', '', 'Zinsen', '', '', '', +zw(1.5, 4).toFixed(2), '', '');
       for (let i = 0; i < 5; i++) {
-        const s = wahl([['Café Elbgold', 5814, 3, 9], ['Bäckerei Junge', 5462, 2, 11], ['Rossmann', 5977, 6, 28], ['Shell Hamburg', 5541, 28, 64], ['UCI Kino', 7832, 11, 27], ['Pizzeria Slim', 5812, 13, 38], ['Edeka Center', 5411, 12, 57]]);
+        const s = wahl([['Café Elbgold', 5814, 3, 9], ['Bäckerei Junge', 5462, 2, 11], ['Rossmann', 5977, 6, 28], ['Shell Hamburg', 5541, 28, 64], ['UCI Kino', 7832, 11, 27], ['VOI SCOOTERS', 4121, 2, 6], ['LIME*RIDE', 7999, 2, 7], ['Pizzeria Slim', 5812, 13, 38], ['Edeka Center', 5411, 12, 57]]);
         tr(tag(2 + Math.floor(rnd() * 26)), 'CASH', 'CARD_TRANSACTION', '', s[0], '', '', '', -(+zw(s[2], s[3]).toFixed(2)), '', '', { mcc: s[1] });
       }
     }
