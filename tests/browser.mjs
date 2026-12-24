@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright');
 const root = path.resolve(import.meta.dirname, '..'), out = process.argv[2] || fs.mkdtempSync('/tmp/fd-');
-const TYP = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff': 'font/woff', '.png': 'image/png' };
+const TYP = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff': 'font/woff', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const angekommen = [];
 const srv = http.createServer((q, a) => { angekommen.push(q.url); const f = path.join(root, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); } a.writeHead(200, { 'content-type': TYP[path.extname(f)] || 'text/plain' }); a.end(fs.readFileSync(f)); }).listen(0, '127.0.0.1');
 await new Promise((r) => srv.on('listening', r));
@@ -18,20 +18,39 @@ const probleme = [], anfragen = [];
 const seite = async (o) => { const c = await b.newContext({ locale: 'de-DE', acceptDownloads: true, ...o }), p = await c.newPage(); p.on('pageerror', (e) => probleme.push(String(e))); p.on('console', (m) => m.type() === 'error' && probleme.push(m.text())); p.on('request', (r) => anfragen.push(r.url())); await p.goto(url); return p; };
 const breite = async (p, wo) => { const x = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(x <= 0, `${wo}: Seite ist ${x}px zu breit`); };
 
+const reiter = (p, name) => p.locator('.nav').getByRole('button', { name }).click();
+const ansicht = (p, name) => p.locator('.seg.voll').getByRole('button', { name }).click();
+
 // 1. Beispieldaten in allen Ansichten
-for (const [name, o] of [['handy', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }], ['breit', { viewport: { width: 1280, height: 900 } }], ['dunkel', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' }]]) {
+for (const [name, o] of [['handy', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }], ['klein', { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }], ['breit', { viewport: { width: 1280, height: 900 } }], ['dunkel', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' }]]) {
   const p = await seite(o);
   await p.locator('.tor input[name=pw]').waitFor();
-  await p.screenshot({ path: `${out}/${name}-0-tor.png` });
+  await p.screenshot({ path: `${out}/${name}-tor.png` });
   await p.getByText('Erst mit Beispieldaten ansehen').click();
-  for (const s of ['Übersicht', 'Ausgaben', 'Vermögen', 'Depot', 'Buchungen']) {
-    await p.getByRole('navigation').getByText(s, { exact: true }).click();
-    await p.waitForTimeout(250);
-    await breite(p, `${name} ${s}`);
-    await p.screenshot({ path: `${out}/${name}-${s}.png`, fullPage: true });
+  for (const [r, l] of [['Übersicht', [null]], ['Ausgaben', ['Monat', 'Fixkosten', 'Buchungen']], ['Vermögen', ['Verlauf', 'Depot']], ['Einstellungen', ['Dateien', 'Sicherheit']]]) {
+    await reiter(p, r);
+    for (const a of l) {
+      if (a) await ansicht(p, a);
+      await p.waitForTimeout(450);
+      await breite(p, `${name} ${r} ${a}`);
+      await p.screenshot({ path: `${out}/${name}-${a || r}.png`, fullPage: true });
+    }
   }
-  await p.getByRole('button', { name: 'Dateien', exact: true }).click(); await breite(p, 'Dateien');
-  await p.screenshot({ path: `${out}/${name}-Dateien.png`, fullPage: true });
+  await p.context().close();
+}
+
+// 1b. Wischen wechselt den Reiter
+{
+  const p = await seite({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await p.getByText('Erst mit Beispieldaten ansehen').click();
+  const cdp = await p.context().newCDPSession(p);
+  const wisch = async (von, bis, y = 700) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: von, y }] }); for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: von + ((bis - von) * i) / 6, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(450); };
+  const aktiv = () => p.locator('.nav [aria-current]').getAttribute('data-tab');
+  await p.evaluate(() => scrollTo(0, 900)); await p.waitForTimeout(200);
+  await wisch(320, 60); assert.equal(await aktiv(), 'ausgaben');
+  await wisch(320, 60); assert.equal(await aktiv(), 'vermoegen');
+  await wisch(60, 320); assert.equal(await aktiv(), 'ausgaben');
+  await wisch(200, 170); assert.equal(await aktiv(), 'ausgaben', 'kurzes Zucken wechselt nicht');
   await p.context().close();
 }
 
@@ -59,12 +78,12 @@ assert.equal(await p.locator('img').count(), 0, 'Text aus Dateien wird nicht als
 await breite(p, 'eigene Daten');
 
 // Kategorie ändern, dann sperren und wieder öffnen
-await p.getByRole('navigation').getByText('Buchungen').click();
+await reiter(p, 'Ausgaben'); await ansicht(p, 'Buchungen');
 await p.locator('button.zeile', { hasText: 'Firma' }).click(); await p.locator('select[name=k]').selectOption('einnahme'); await p.getByRole('button', { name: 'Speichern' }).click();
 await p.waitForTimeout(300);
 const roh = await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('finanz-dashboard'); r.onsuccess = () => { const q = r.result.transaction('tresor').objectStore('tresor').get('block'); q.onsuccess = () => ok(JSON.stringify(q.result)); }; }));
 assert.ok(!/rewe|spotify|gehalt|DE0220/i.test(roh), 'Im Speicher steht nichts lesbar');
-await p.getByRole('button', { name: 'Einstellungen' }).click();
+await reiter(p, 'Einstellungen'); await ansicht(p, 'Sicherheit');
 const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Sicherung herunterladen' }).click()]);
 const sich = `${out}/sicherung.json`; await dl.saveAs(sich); assert.ok(!/rewe|spotify/i.test(fs.readFileSync(sich, 'utf8')));
 await p.reload();
@@ -84,7 +103,7 @@ await p.evaluate(async (u) => {
   await new Promise((r) => setTimeout(r, 500));
 }, url + 'geheim-');
 assert.deepEqual(angekommen.slice(vorher), [], 'Nichts darf ankommen');
-assert.ok(angekommen.every((u) => /^\/($|js\/|css\/|fonts\/|icon\.png)/.test(u)), 'nur eigene Programmdateien geladen');
+assert.ok(angekommen.every((u) => /^\/($|js\/|css\/|fonts\/|icon|manifest)/.test(u)), 'nur eigene Programmdateien geladen');
 assert.deepEqual([...new Set(anfragen.filter((u) => !/^(blob|data):/.test(u) && !u.includes('geheim')).map((u) => new URL(u).origin))], [new URL(url).origin]);
 
 // 4. Zweites Gerät: Sicherung laden
@@ -92,7 +111,7 @@ const q = await seite({ viewport: { width: 1280, height: 900 } });
 await q.setInputFiles('input[type=file]', sich);
 await q.getByLabel('Passwort der Sicherung').fill(PW); await q.getByRole('button', { name: 'Laden', exact: true }).click();
 await q.locator('.stand').waitFor(); assert.match(await q.locator('.stand').innerText(), /2\.976,51/);
-await q.getByRole('button', { name: 'Einstellungen' }).click(); await q.getByRole('button', { name: 'Passwort ändern' }).click();
+await reiter(q, 'Einstellungen'); await ansicht(q, 'Sicherheit'); await q.getByRole('button', { name: 'Passwort ändern' }).click();
 await q.getByLabel('Bisheriges Passwort').fill(PW); await q.locator('dialog input[name=pw]').fill(PW + '2'); await q.locator('dialog input[name=pw2]').fill(PW + '2');
 await q.getByRole('dialog').getByRole('button', { name: 'Passwort ändern' }).click(); await q.getByText('Passwort geändert').waitFor();
 await q.reload(); await q.locator('.tor input[name=pw]').fill(PW + '2'); await q.getByRole('button', { name: 'Öffnen' }).click(); await q.locator('.stand').waitFor();

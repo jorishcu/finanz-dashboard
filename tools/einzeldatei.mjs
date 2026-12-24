@@ -9,6 +9,7 @@ const css = '\n' + lies('css/app.css').replace(/url\('\.\.\/(fonts\/[^']+)'\)/g,
 const hs = [];
 let html = lies('index.html')
   .replace(/<link rel="(icon|apple-touch-icon)" href="icon.png">/g, (_, r) => `<link rel="${r}" href="data:image/png;base64,${b64('icon.png')}">`)
+  .replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
   .replace('<link rel="stylesheet" href="css/app.css">', () => `<style>${css}</style>`)
   .replace(/<script src="([^"]+)"><\/script>/g, (_, f) => { const s = '\n' + lies(f); if (/<\/script/i.test(s)) throw new Error(f); hs.push(hash(s)); return `<script>${s}</script>`; });
 html = html.replace("script-src 'self'", () => `script-src ${hs.join(' ')}`).replace("style-src 'self'", () => `style-src ${hash(css)}`).replace("font-src 'self'", 'font-src data:').replace("img-src 'self'", 'img-src data:');

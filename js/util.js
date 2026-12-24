@@ -71,7 +71,7 @@
   /* ---------- HTML ----------
      Texte aus Dateien landen immer als reiner Text im Dokument, nie als HTML. */
   const SVG = 'http://www.w3.org/2000/svg';
-  const SVG_TAGS = new Set(['svg', 'path', 'rect', 'line', 'circle', 'g', 'text', 'defs', 'clipPath']);
+  const SVG_TAGS = new Set(['svg', 'path', 'rect', 'line', 'circle', 'g', 'text', 'defs', 'linearGradient', 'stop', 'title']);
   FD.h = function (tag, attrs, ...kids) {
     const el = SVG_TAGS.has(tag) ? document.createElementNS(SVG, tag) : document.createElement(tag);
     for (const k in attrs || {}) {

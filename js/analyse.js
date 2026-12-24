@@ -208,10 +208,10 @@
     const letzterTag = tx.length ? tx[tx.length - 1].d : heute;
     const ersterTag = tx.length ? tx[0].d : heute;
 
-    /* Verlauf: höchstens rund 160 Punkte, letzter Punkt ist der neueste Stand */
-    const verlauf = (von, bis) => {
+    /* Verlauf: höchstens rund 160 (oder punkte) Werte, letzter Punkt ist der neueste Stand */
+    const verlauf = (von, bis, punkte) => {
       von = Math.max(von, ersterTag); bis = Math.max(bis, von + 1);
-      const step = Math.max(1, Math.ceil((bis - von) / 160)), days = [];
+      const step = Math.max(1, Math.ceil((bis - von) / (punkte || 160))), days = [];
       for (let d = bis; d >= von; d -= step) days.unshift(d);
       if (days[0] !== von) days.unshift(von);
       const teile = [];

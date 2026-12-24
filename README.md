@@ -17,6 +17,16 @@ Private Web-App, die Haspa, PayPal und Trade Republic zusammen zeigt: Vermögen,
 
 Einstellungen, „Sicherung herunterladen“, Datei übertragen, dort „Sicherung von einem anderen Gerät laden“. Einen automatischen Abgleich gibt es noch nicht.
 
+## Bedienung
+
+- Untere Leiste mit vier Bereichen. Auf dem Handy wechselt Wischen nach links oder rechts den Bereich.
+- Auf der Startseite mit dem Finger über das Wasser fahren: Das Boot zeigt den Tag, die große Zahl das Vermögen an diesem Tag.
+- Konten und Monate sind Leisten, die sich seitlich schieben lassen.
+
+## Online stellen
+
+GitHub Pages: Settings, Pages, Branch `main`, Ordner `/ (root)`. Auf dem iPhone in Safari „Zum Home-Bildschirm“ wählen.
+
 ## Unterstützte Dateien
 
 | Quelle | Format |
@@ -43,6 +53,7 @@ Einstellungen, „Sicherung herunterladen“, Datei übertragen, dort „Sicheru
 | `js/kategorien.js` | Kategorien und Regeln |
 | `js/analyse.js` | Buchungen verbinden, Salden, Depot, Fixkosten |
 | `js/tresor.js` | Verschlüsselung und Speicher |
+| `js/bilder.js` | Symbole und Zeichnungen |
 | `js/charts.js`, `js/app.js` | Diagramme und Oberfläche |
 | `js/demo.js` | Erfundene Beispieldaten |
 
@@ -50,4 +61,4 @@ Einstellungen, „Sicherung herunterladen“, Datei übertragen, dort „Sicheru
 
 `node --test tests/test.mjs` prüft die Rechenwege, `node tests/browser.mjs` die App im Browser (braucht Playwright).
 
-Schrift: Fira Sans, SIL Open Font License, siehe `fonts/OFL.txt`.
+Schrift: Outfit, SIL Open Font License, siehe `fonts/OFL.txt`.
