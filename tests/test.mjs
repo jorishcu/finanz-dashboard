@@ -147,6 +147,17 @@ test('Haspa mit Punkt als Dezimalzeichen', async () => {
   assert.equal(FD.parseEingabe('12.989'), 12989); assert.equal(FD.parseEingabe('12989.72'), 12989.72); assert.equal(FD.parseEingabe('1.234,56'), 1234.56);
 });
 
+test('Alle Quellen: Punkt oder Komma ergibt dieselben Beträge und Stückzahlen', async () => {
+  const lies = async (x) => (await FD.readFile(enc(x))).tx.map((b) => [b.cents, b.shares, b.price]);
+  for (const [name, text] of FD.demoDateien('2026-12-24').dateien) {
+    const soll = await lies(text);
+    assert.deepEqual(await lies(text.replace(/"(-?\d+),(\d+)"/g, '"$1.$2"')), soll, name + ' mit Punkt');
+    assert.deepEqual(await lies(text.replace(/"(-?\d+)\.(\d+)"/g, '"$1,$2"')), soll, name + ' mit Komma');
+  }
+  const k = async (a, b) => (await FD.readFile(enc(`ISIN;Kurs;Datum\nIE00DEMO0011;${a};24.12.2026\nDE000DEMO037;${b};24.12.2026`))).prices.map((x) => x.price);
+  assert.deepEqual(await k('1.234,50', '17,4'), [1234.5, 17.4]); assert.deepEqual(await k('1234.50', '17.4'), [1234.5, 17.4]);
+});
+
 test('Falsch gespeicherte Haspa-Beträge werden repariert', async () => {
   let text = HK;
   for (let i = 1; i <= 9; i++) text += h(`0${i}.12.26`, 'Laden ' + 'abcdefghi'[i - 1], 'x', `-${i}.3${i}`);

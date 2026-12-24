@@ -219,11 +219,11 @@
   /* ---------- Trade Republic ---------- */
   function trade(t) {
     const o = leer('tr', 'Trade Republic, CSV');
-    const unbekannt = new Set();
+    const unbekannt = new Set(), zahl = FD.zahlLeser(t.rows.flatMap((r) => [r('amount'), r('fee'), r('tax'), r('price'), r('shares')]), '.');
     for (const r of t.rows) {
       const date = FD.parseDate(r('date') || r('datetime')), cat = r('category').toUpperCase(), type = r('type').toUpperCase();
       if (!date) { skip(o, 'Datum nicht lesbar'); continue; }
-      const z = (n) => FD.parseNum(r(n), '.');
+      const z = (n) => zahl(r(n));
       const amount = z('amount'), fee = z('fee') || 0, tax = z('tax') || 0, shares = z('shares');
       if ((r('currency') || 'EUR') !== 'EUR') { skip(o, 'andere Währung als Euro'); continue; }
       let kind = '';
@@ -260,9 +260,9 @@
   }
 
   function kurse(t) {
-    const o = leer('kurse', 'Kursliste');
+    const o = leer('kurse', 'Kursliste'), zahl = FD.zahlLeser(t.rows.map((r) => r('kurs', 'price')), ',');
     for (const r of t.rows) {
-      const isin = r('isin').toUpperCase(), price = FD.parseNum(r('kurs', 'price')), date = FD.parseDate(r('datum', 'date')) || FD.today();
+      const isin = r('isin').toUpperCase(), price = zahl(r('kurs', 'price')), date = FD.parseDate(r('datum', 'date')) || FD.today();
       if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin) || !price || price < 0) { skip(o, 'ISIN oder Kurs nicht lesbar'); continue; }
       o.prices.push({ isin, date, price });
     }
