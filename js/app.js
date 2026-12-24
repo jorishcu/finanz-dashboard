@@ -135,11 +135,13 @@
     rein(await FD.demoBestand(FD.today()));
   }
   function rein(daten) {
-    A.s = Object.assign(FD.leererBestand(), daten);
+    A.s = Object.assign(FD.leererBestand(), { punktGeprueft: false }, daten);
+    const repariert = A.demo ? 0 : FD.repariere(A.s);
     A.ym = null; A.filter = {}; A.sub = {};
     A.tab = A.s.tx.length ? 'start' : 'einstellungen';
     if (T.offen() && kanal) kanal.postMessage('offen');
     neu(); rahmen(); zeichne();
+    if (repariert) aendern(() => {}, `${FD.num(repariert)} Haspa-Beträge korrigiert. Bitte prüfe kurz ein paar Buchungen.`);
   }
   async function sperren(hinweis) {
     document.querySelectorAll('dialog').forEach((d) => d.close());
@@ -301,7 +303,7 @@
       h('label', { class: 'feld-l' }, 'Datum', h('input', { type: 'date', name: 'd', required: true, value: k.letzte, max: FD.today() })),
       h('label', { class: 'feld-l' }, 'Kontostand in Euro', h('input', { name: 'b', inputmode: 'text', required: true, placeholder: '1.234,56', autocomplete: 'off' })),
     ], 'Speichern', (f) => {
-      const n = FD.parseNum(f.b.value), d = FD.parseDate(f.d.value);
+      const n = FD.parseEingabe(f.b.value), d = FD.parseDate(f.d.value);
       if (n === null) return 'Der Betrag ist nicht lesbar. Beispiel: 1.234,56';
       if (!d) return 'Wähle ein Datum.';
       aendern((s) => FD.setAnchor(s, k.id, d, FD.cent(n), false), 'Kontostand gespeichert');
@@ -332,7 +334,7 @@
 
   function bargeld() {
     dialog('Bargeld eintragen', h('label', { class: 'feld-l' }, 'Aktuelles Bargeld in Euro', h('input', { name: 'b', inputmode: 'decimal', required: true, autocomplete: 'off' })), 'Speichern', (f) => {
-      const n = FD.parseNum(f.b.value);
+      const n = FD.parseEingabe(f.b.value);
       if (n === null || n < 0) return 'Der Betrag ist nicht lesbar. Beispiel: 80,00';
       const d = FD.today();
       aendern((s) => { s.cash = s.cash.filter((c) => c.date !== d).concat({ date: d, cents: FD.cent(n) }); }, 'Bargeld gespeichert');
@@ -495,7 +497,7 @@
       for (let i = 0; i < pos.length; i++) {
         const x = f['k' + i].value.trim();
         if (!x) continue;
-        const n = FD.parseNum(x);
+        const n = FD.parseEingabe(x);
         if (!n || n < 0) return `Der Kurs für ${pos[i].name} ist nicht lesbar.`;
         neuK.push([pos[i].isin, n]);
       }
@@ -528,6 +530,9 @@
           : h('p', { class: 'leise' }, 'Noch keine Dateien.')));
   }
 
+  // Zwei Buchungen mit krummem Betrag zeigen, damit ein falsch gelesenes Format sofort auffällt
+  const beispiele = (tx) => { const k = tx.filter((t) => t.cents % 100), l = k.length ? k : tx; return l.slice(-2).map((t) => `${t.payee} ${FD.eur(t.cents)}`).join(', '); };
+
   async function lies(dateien) {
     if (!dateien.length) return;
     if (A.demo) return toast('Das sind Beispieldaten. Wähle oben „Eigene Daten verwenden“, dann kannst du Dateien laden.');
@@ -542,7 +547,8 @@
       const t = e.o.tx.map((x) => x.date).sort();
       return h('div', { class: 'eintrag' }, FD.rund(e.o.src === 'kurse' ? 'kurs' : e.o.src, `var(--c-${e.o.src === 'kurse' ? 'depot' : e.o.src})`), h('h3', null, e.name),
         h('p', null, e.o.label + (t.length ? `, ${FD.dDate(t[0])} bis ${FD.dDate(t[t.length - 1])}` : '')),
-        e.o.prices.length ? h('p', null, `${e.o.prices.length} Kurse`) : h('p', null, `${FD.num(e.n.neu)} neue Buchungen` + (e.n.bekannt ? `, ${FD.num(e.n.bekannt)} schon vorhanden` : '')),
+        e.o.prices.length ? h('p', null, `${e.o.prices.length} Kurse`) : h('p', null, `${FD.num(e.n.neu)} neue Buchungen` + (e.n.korrigiert ? `, ${FD.num(e.n.korrigiert)} korrigiert` : '') + (e.n.bekannt ? `, ${FD.num(e.n.bekannt)} schon vorhanden` : '')),
+        t.length > 0 && h('p', { class: 'klein leise' }, 'Stimmt das? ' + beispiele(e.o.tx)),
         Object.entries(e.o.skipped).map(([g1, n]) => h('p', { class: 'klein leise' }, `${n} übersprungen: ${g1}`)),
         [...new Set(e.o.warn)].slice(0, 5).map((w) => h('p', { class: 'klein warn' }, w)));
     }), gut.length ? 'Übernehmen' : null, () => {

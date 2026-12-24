@@ -29,6 +29,24 @@
     const n = Number(s);
     return Number.isFinite(n) ? (neg ? -n : n) : null;
   };
+  /* Welches Zeichen trennt in diesem Wert die Nachkommastellen? null, wenn der Wert es nicht verrät (1.234). */
+  const trenner = (raw) => {
+    const s = String(raw || '').replace(/[^\d.,]/g, ''), i = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+    if (i < 0) return null;
+    const z = s[i], andere = z === ',' ? '.' : ',';
+    if (s.includes(andere)) return z;
+    return s.split(z).length > 2 ? andere : s.length - i - 1 === 3 ? null : z;
+  };
+  /* Leser für eine ganze Spalte. Manche Haspa-Exporte schreiben 33.31, andere 33,31.
+     Jeder eindeutige Wert zählt für sich, mehrdeutige folgen der Mehrheit der Datei. */
+  FD.zahlLeser = (werte, sonst) => {
+    let punkt = 0, komma = 0;
+    for (const w of werte) { const t = trenner(w); if (t === '.') punkt++; else if (t === ',') komma++; }
+    const d = punkt > komma ? '.' : komma > punkt ? ',' : sonst;
+    return (raw) => FD.parseNum(raw, trenner(raw) || d);
+  };
+  /* Von Hand getippt, deutsche Schreibweise: 1.234 sind tausendzweihundertvierunddreißig. */
+  FD.parseEingabe = (raw) => FD.parseNum(raw, trenner(raw) || ',');
   FD.cent = (n) => { const r = Math.round((Math.abs(n) + 1e-9) * 100); return r === 0 ? 0 : n < 0 ? -r : r; };
 
   /* ---------- Datum ---------- */

@@ -137,6 +137,43 @@ test('Fixkosten werden erkannt, Einkäufe nicht', async () => {
   assert.deepEqual(f.map((a) => [a.name, a.takt, a.monat]), [['Vodafone GmbH', 'monatlich', 3999]]);
 });
 
+test('Haspa mit Punkt als Dezimalzeichen', async () => {
+  const datei = (f) => HK + [['01.12.26', 'Lidl', 33.31], ['02.12.26', 'REWE', 5], ['03.12.26', 'Miete', 1234.5], ['04.12.26', 'Aldi', 0.99]].map(([d, n, b]) => h(d, n, 'x', f(-b))).join('');
+  const soll = [-3331, -500, -123450, -99];
+  for (const f of [(n) => n.toFixed(2), (n) => n.toFixed(2).replace('.', ','), (n) => String(n), (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2 }), (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2 })])
+    assert.deepEqual((await lade(datei(f))).tx.map((x) => x.cents), soll, f(1234.5));
+  // Mehrdeutig (1.234): die Mehrheit der Datei entscheidet
+  assert.deepEqual((await lade(HK + h('01.12.26', 'A', 'x', '-1.234') + h('02.12.26', 'B', 'x', '-5,50'))).tx.map((x) => x.cents), [-123400, -550]);
+  assert.equal(FD.parseEingabe('12.989'), 12989); assert.equal(FD.parseEingabe('12989.72'), 12989.72); assert.equal(FD.parseEingabe('1.234,56'), 1234.56);
+});
+
+test('Falsch gespeicherte Haspa-Beträge werden repariert', async () => {
+  let text = HK;
+  for (let i = 1; i <= 9; i++) text += h(`0${i}.12.26`, 'Laden ' + 'abcdefghi'[i - 1], 'x', `-${i}.3${i}`);
+  text += h('09.12.26', 'Laden i', 'x', '-9.39') + h('10.12.26', 'Kurz', 'x', '-7.5');
+  const falsch = async () => { const o = await FD.readFile(enc(text)); const s = FD.leererBestand(); delete s.punktGeprueft; s.tx = o.tx.map((x) => { const c = Math.round(FD.parseNum(String(x.cents / 100).replace(/^-7.5$/, '-7.5'), ',') * 100), y = { ...x, cents: c, id: x.id.replace(`|${x.cents}|`, `|${c}|`) }; delete y.alt; return y; }); return s; };
+  // a) beim Öffnen
+  const a = await falsch();
+  assert.equal(a.tx[0].cents, -13100);
+  a.cats[a.tx[0].id] = 'reisen'; FD.setAnchor(a, a.tx[0].acc, '2026-12-10', 50000, false);
+  assert.equal(FD.repariere(a), 11);
+  assert.equal(a.tx[0].cents, -131); assert.equal(a.cats[a.tx[0].id], 'reisen');
+  assert.equal(FD.repariere(a), 0, 'nur einmal');
+  // danach dieselbe Datei laden: nichts doppelt, und 7.5 wird 7,50
+  const r = FD.merge(a, await FD.readFile(enc(text)));
+  assert.equal(r.neu, 0); assert.equal(r.korrigiert, 1); assert.equal(a.tx.length, 11);
+  assert.equal(a.tx.at(-1).cents, -750); assert.deepEqual(a.anchors[a.tx[0].acc].same, [a.tx.at(-1).id]);
+  // b) ohne Reparatur, nur durch erneutes Laden
+  const b = await falsch(); b.cats[b.tx[1].id] = 'reisen';
+  const q = FD.merge(b, await FD.readFile(enc(text)));
+  assert.deepEqual([q.neu, q.korrigiert, b.tx.length], [0, 11, 11]);
+  assert.deepEqual(b.tx.map((x) => x.cents).slice(0, 2), [-131, -232]); assert.equal(FD.rechne(b).tx[1].kat, 'reisen');
+  assert.ok(b.tx.every((x) => !x.alt));
+  // Richtige Bestände bleiben unangetastet
+  const c = await lade(text.replace(/\.(\d+);EUR/g, ',$1;EUR')); c.punktGeprueft = false;
+  assert.equal(FD.repariere(c), 0);
+});
+
 test('Unbekannte Dateien werden abgelehnt', async () => {
   await assert.rejects(FD.readFile(enc('a,b,c\n1,2,3')), /Kopfzeile/);
   await assert.rejects(FD.readFile(enc('%PDF-1.4')), /PDF/);

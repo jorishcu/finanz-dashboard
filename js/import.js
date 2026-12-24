@@ -91,7 +91,7 @@
     for (const t of o.tx) {
       const n = (seen.get(t.id) || 0) + 1;
       seen.set(t.id, n);
-      if (n > 1) t.id += '#' + n;
+      if (n > 1) { t.id += '#' + n; if (t.alt) t.alt = t.alt.map((a) => a + '#' + n); }
     }
     return o;
   }
@@ -102,10 +102,10 @@
   const haspaAcc = (iban) => 'haspa:' + (FD.iban(iban) || 'konto');
 
   function haspaCsv(t) {
-    const o = leer('haspa', 'Haspa, CSV');
+    const o = leer('haspa', 'Haspa, CSV'), zahl = FD.zahlLeser(t.rows.map((r) => r('betrag')), ',');
     for (const r of t.rows) {
       if (/vorgemerkt/i.test(r('info'))) { skip(o, 'vorgemerkt, noch nicht gebucht'); continue; }
-      const date = FD.parseDate(r('buchungstag')), n = FD.parseNum(r('betrag'), ',');
+      const date = FD.parseDate(r('buchungstag')), n = zahl(r('betrag'));
       if (!date || n === null) { skip(o, 'Datum oder Betrag nicht lesbar'); continue; }
       const cur = r('waehrung') || 'EUR';
       if (cur !== 'EUR') { skip(o, 'andere Währung als Euro'); continue; }
@@ -118,6 +118,9 @@
         text: [r('buchungstext'), r('verwendungszweck')].filter(Boolean).join(' · '),
         bic: r('bic swift code', 'bic'),
       });
+      // So hat die erste Version Beträge mit Punkt gelesen (33.31 als 3331). merge() ersetzt solche Buchungen.
+      const falsch = FD.parseNum(r('betrag'), ',');
+      if (falsch !== null && FD.cent(falsch) !== cents) o.tx[o.tx.length - 1].alt = [FD.cent(falsch), Math.round(falsch)].filter((c) => c !== cents).map((c) => haspaId(acc, date, c, iban, payee));
     }
     return number(o);
   }
@@ -168,19 +171,19 @@
   /* ---------- PayPal ---------- */
   function paypal(t) {
     const o = leer('paypal', 'PayPal, CSV');
-    const all = [];
+    const all = [], zahl = FD.zahlLeser(t.rows.flatMap((r) => [r('netto'), r('brutto')]), ',');
     for (const r of t.rows) {
       const art = r('beschreibung', 'typ'), a = FD.norm(art), status = FD.norm(r('status'));
       const wirkung = FD.norm(r('auswirkung auf guthaben'));
       if (/autorisierung|einbehalt|einbehaltung|zahlungsanforderung|geldanforderung|rechnung gesendet|bestellung/.test(a) || wirkung === 'memo') { skip(o, 'nur vorgemerkt oder reserviert'); continue; }
       if (status && !/^(abgeschlossen|teilweise rueckzahlung|rueckzahlung|zurueckgezahlt|teilweise zurueckgezahlt)/.test(status)) { skip(o, 'bei PayPal nicht abgeschlossen'); continue; }
-      const date = FD.parseDate(r('datum')), n = FD.parseNum(r('netto') || r('brutto'), ',');
+      const date = FD.parseDate(r('datum')), n = zahl(r('netto') || r('brutto'));
       if (!date || n === null) { skip(o, 'Datum oder Betrag nicht lesbar'); continue; }
       all.push({
         date, time: r('uhrzeit'), n, cur: r('waehrung') || 'EUR', code: r('transaktionscode'), rel: r('zugehoeriger transaktionscode'),
         name: r('name'), art, conv: /waehrungsumrechnung/.test(a),
         bank: /bankgutschrift|bankkonto|kreditkarten?(gutschrift|abbuchung|einzahlung)|gutschrift auf kreditkarte|^allgemeine (abbuchung|einzahlung|auszahlung)|vom nutzer eingeleitete abbuchung|^auszahlung/.test(a),
-        artikel: r('artikelbezeichnung', 'betreff'), saldo: FD.parseNum(r('guthaben'), ','),
+        artikel: r('artikelbezeichnung', 'betreff'), saldo: zahl(r('guthaben')),
       });
     }
     // Fremdwährung: Der Eurobetrag steht in der zugehörigen Umrechnungszeile.
@@ -308,10 +311,49 @@
     return { haspa: haspaCsv, paypal, tr: trade, kurse }[t.src](t);
   };
 
+  const ohneAlt = (t) => { const x = Object.assign({}, t); delete x.alt; return x; };
+  // Kennungen haben sich geändert: Kategorien, Antworten und Kontostände mitnehmen
+  function umbenennen(state, m) {
+    const n = (id) => m.get(id) || id;
+    state.cats = Object.fromEntries(Object.entries(state.cats).map(([k, v]) => [n(k), v]));
+    state.pairs = Object.fromEntries(Object.entries(state.pairs).map(([k, v]) => [k.split('||').map(n).sort().join('||'), v]));
+    for (const a of Object.values(state.anchors)) if (a.same) a.same = a.same.map(n);
+  }
+
+  /* Repariert Bestände der ersten Version: Haspa-Beträge mit Punkt wurden 100-fach gespeichert.
+     Kennzeichen ist, dass ein Konto ausschließlich glatte Eurobeträge hat. Liefert die Anzahl. */
+  FD.repariere = function (state) {
+    if (state.punktGeprueft) return 0;
+    state.punktGeprueft = true;
+    let zahl = 0;
+    for (const acc of new Set(state.tx.filter((t) => t.src === 'haspa').map((t) => t.acc))) {
+      const l = state.tx.filter((t) => t.acc === acc);
+      if (l.length < 8 || l.some((t) => t.cents % 100)) continue;
+      const m = new Map();
+      for (const t of l) {
+        const p = t.id.split('|'), alt = t.id;
+        t.cents /= 100; p[3] = String(t.cents); t.id = p.join('|');
+        m.set(alt, t.id);
+      }
+      umbenennen(state, m);
+      zahl += l.length;
+    }
+    return zahl;
+  };
+
   /* Übernimmt eine gelesene Datei in den Bestand. Bekannte Buchungen werden übersprungen. */
   FD.merge = function (state, o) {
-    const da = new Set(state.tx.map((t) => t.id));
-    const neu = o.tx.filter((t) => !da.has(t.id));
+    const da = new Set(state.tx.map((t) => t.id)), richtig = new Set(o.tx.map((t) => t.id)), um = new Map();
+    for (const t of o.tx) for (const a of t.alt || []) if (da.has(a) && !richtig.has(a) && !da.has(t.id)) { um.set(a, t); break; }
+    if (um.size) {
+      state.tx = state.tx.map((t) => (um.has(t.id) ? ohneAlt(um.get(t.id)) : t));
+      umbenennen(state, new Map([...um].map(([a, t]) => [a, t.id])));
+    }
+    // Reste der falschen Fassung, wenn die richtige Buchung schon da ist
+    const weg = new Set(o.tx.filter((t) => da.has(t.id)).flatMap((t) => t.alt || []).filter((a) => da.has(a) && !richtig.has(a)));
+    if (weg.size) state.tx = state.tx.filter((t) => !weg.has(t.id));
+    const jetzt = new Set(state.tx.map((t) => t.id));
+    const neu = o.tx.filter((t) => !jetzt.has(t.id)).map(ohneAlt);
     state.tx.push(...neu);
     for (const a of o.anchors) {
       const alt = state.anchors[a.acc];
@@ -319,7 +361,7 @@
       FD.setAnchor(state, a.acc, a.date, a.cents, a.exact);
     }
     for (const p of o.prices) FD.setPrice(state, p.isin, p.date, p.price);
-    return { neu: neu.length, bekannt: o.tx.length - neu.length };
+    return { neu: neu.length, korrigiert: um.size, bekannt: o.tx.length - neu.length - um.size };
   };
 
   /* Kontostand festhalten. Ist er nicht der Tagesendstand, merkt sich die App, welche
@@ -333,5 +375,5 @@
     l.sort((a, b) => (a.date < b.date ? -1 : 1));
   };
 
-  FD.leererBestand = () => ({ v: 1, tx: [], anchors: {}, prices: {}, cash: [], cats: {}, rules: {}, pairs: {}, imports: [] });
+  FD.leererBestand = () => ({ v: 1, tx: [], anchors: {}, prices: {}, cash: [], cats: {}, rules: {}, pairs: {}, imports: [], punktGeprueft: true });
 })(globalThis);
